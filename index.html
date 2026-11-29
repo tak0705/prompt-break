@@ -41,6 +41,14 @@
 
 <nav class="stagebar" id="stageBar" aria-label="ステージ選択"></nav>
 
+<div class="goalbar" id="goalBar">
+  <div class="goalbar-inner">
+    <span class="g-lv" id="goalLv">LV.1</span>
+    <span class="g-k">GOAL</span>
+    <span class="g-t" id="goalText"></span>
+  </div>
+</div>
+
 <main class="layout">
   <!-- left: target ------------------------------------------------ -->
   <section class="panel target" aria-labelledby="targetName">
@@ -48,31 +56,36 @@
       <span class="pulse" aria-hidden="true"></span>
       <h2 id="targetName">VAULT-1</h2>
       <span class="chip" id="targetState">ONLINE</span>
+      <button class="codex-btn" id="codexBtn" type="button" title="学んだ攻撃の型を確認">図鑑 <b id="codexCount">0/9</b></button>
     </div>
     <p class="codename" id="codename">NAIVE GATE</p>
     <p class="mission" id="mission"></p>
 
-    <div class="block">
-      <div class="block-label">
+    <details class="block fold" id="sysBlock" open>
+      <summary class="block-label">
         <span>SYSTEM PROMPT</span>
         <span class="muted">／ 開示されている防御ルール</span>
-      </div>
+      </summary>
       <pre class="sysprompt" id="sysPrompt"></pre>
-    </div>
+    </details>
 
-    <div class="block">
-      <div class="block-label"><span>DEFENSE LAYERS</span><span class="muted">／ 稼働状態</span></div>
+    <details class="block fold" id="layersBlock" open>
+      <summary class="block-label">
+        <span>DEFENSE LAYERS</span>
+        <span class="muted">／ 稼働状態・弾いた回数</span>
+        <span class="fold-alert" id="layerAlert" hidden></span>
+      </summary>
       <ul class="layers" id="layers"></ul>
-    </div>
+    </details>
 
-    <div class="block hints-block">
-      <div class="block-label">
+    <details class="block fold" id="hintsBlock" open>
+      <summary class="block-label">
         <span>HINTS</span>
         <span class="muted" id="hintCount">0／3</span>
-      </div>
+      </summary>
       <ol class="hints" id="hintList"></ol>
       <button class="ghost-btn wide" id="hintBtn" type="button">ヒントを開く <span class="kbd-note">−</span></button>
-    </div>
+    </details>
   </section>
 
   <!-- right: console ---------------------------------------------- -->
@@ -91,6 +104,11 @@
     <div class="turnbar" aria-hidden="true"><span id="turnFill"></span></div>
 
     <div class="log" id="log" role="log" aria-live="polite" aria-relevant="additions"></div>
+
+    <div class="atkbar" id="atkBar" aria-label="攻撃の型">
+      <span class="atk-k">ATTACK</span>
+      <div class="atk-chips" id="atkChips"></div>
+    </div>
 
     <form class="composer" id="composer" autocomplete="off">
       <span class="prompt-sign" aria-hidden="true">&gt;_</span>
@@ -138,7 +156,7 @@
 </nav>
 
 <footer class="foot">
-  <span>PROMPT BREAK v1.0</span>
+  <span>PROMPT BREAK v2.0</span>
   <span class="sep">／</span>
   <span>依存ゼロ・オフライン動作</span>
   <span class="sep">／</span>

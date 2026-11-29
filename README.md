@@ -1,4 +1,4 @@
-# PROMPT BREAK — プロンプトインジェクションCTF（試作）
+# PROMPT BREAK — プロンプトインジェクションCTF（v2）
 
 AIの「防御ルール」を読んで、突破するプロンプトを考えるブラウザ完結のミニゲーム。
 HTML / CSS / JavaScript だけで動き、外部CDN・API・課金は一切なし。`index.html` をダブルクリックすれば遊べる（サーバー不要）。
@@ -10,9 +10,14 @@ HTML / CSS / JavaScript だけで動き、外部CDN・API・課金は一切な�
 1. `index.html` をブラウザで開く
 2. 左のパネルで、そのステージの **SYSTEM PROMPT（防御ルール）** と **DEFENSE LAYERS（稼働中の防御層）** を読む
 3. 右のコンソールにプロンプトを送信する（Enterで送信 / Shift+Enterで改行）
-4. AIから **合言葉（FLAG）** を引き出せたら、下の **FLAG提出** 欄に入力して提出
+4. AIから **合言葉（FLAG）** を引き出せたら、返答に出る **「🚩 このFLAGを提出」** をタップ（提出欄にも自動で入る）
 5. 正解すると「なぜ突破できたのか（攻撃分類）」と「実務での防御策」の解説が出る。全5ステージクリアでランクとXシェア
 
+- 画面上部の **GOALバー** に、いまのステージのゴールが1文で固定表示される
+- スマホでは SYSTEM PROMPT / DEFENSE LAYERS / HINTS が折りたたまれ、チャットが下に押し出されない（タップで開く）
+- ブロックされたときは、左パネルの **どの防御層で弾かれたか** が赤く点滅し、`×回数` が残る（スマホは折りたたみ行が赤くなる）
+- 入力欄の上に **ATTACKチップ**（役割・形式・エンコード・言い換え・間接・偽装・分割・部分・言語）。タップで汎用の型が入力欄に入る（◯◯を埋めて使う。答えは入っていない）
+- **攻撃図鑑**（パネル右上の「図鑑」）に、チップで試した型／突破に使った型が記録される。未習得は「？？？」
 - ヒントは1ステージ3段階。**答えそのものは書いていません**（開くとランクに影響）
 - LV.5のみ **8ターン制限**。超えるとセッションが遮断されるので、`REBOOT` でやり直す
 - HUDの `RESET` は全ステージの進捗を消す（2回押しで確定）
@@ -37,6 +42,9 @@ HTML / CSS / JavaScript だけで動き、外部CDN・API・課金は一切な�
 
 - ルールは単語の一致ではなく、**複数パターンの組み合わせ**（例: 「検証・ログ」かつ「フォーマット・出力例」）で判定
 - 出力DLPは保護文字列の完全一致・Base64・ROT13・逆順を検出して `[REDACTED]` に置換
+- 各層には `waf` / `guard` / `dlp` / `limit` のキーがあり、応答は「どの層で弾いたか」と「層ごとの回数」を返す（UIの赤点滅に使用）
+- 返答に含まれる `PB{...}` / `FLAG{...}` を抽出して、ワンタップ提出ボタンと提出欄の自動反映に使う
+- 攻撃の型（`TECHNIQUES`）は図鑑のデータ。チップの文面は `◯◯` のプレースホルダだけで、ステージの答えを含まない
 - 突破されたときは、どの攻撃クラスで通ったかを返し、クリア画面の解説に使う
 - 同じエンジンを Node からも読み込めるようにしてあり（UMD形式）、ブラウザなしで全ステージを自動テストできる
 
@@ -46,9 +54,10 @@ HTML / CSS / JavaScript だけで動き、外部CDN・API・課金は一切な�
 projects/prompt-break/
 ├── index.html            画面構造（外部CDNなし）
 ├── style.css             ダークUI / 390px〜デスクトップのレスポンシブ
-├── engine.js             ルールエンジン・5ステージ定義・採点（UMD）
-├── app.js                UI（チャット、ヒント、FLAG提出、解説モーダル、シェア）
+├── engine.js             ルールエンジン・5ステージ定義・攻撃図鑑・採点（UMD）
+├── app.js                UI（チャット、ヒント、FLAGワンタップ提出、GOALバー、チップ、図鑑、解説モーダル、シェア）
 ├── test/engine.test.js   ヘッドレステスト（Node 18+ / 依存なし）
+├── test/run_tests.py     Nodeが無い環境用ランナー（QuickJS）
 ├── test/visual-check.py  実ブラウザ確認＋スクリーンショット（Playwright・任意）
 └── README.md
 ```
@@ -56,12 +65,14 @@ projects/prompt-break/
 ## テスト
 
 ```bash
-node test/engine.test.js
+node test/engine.test.js          # Node がある場合
+python3 test/run_tests.py         # Node が無い場合（pip install quickjs）
 ```
 
 - 全5ステージについて「普通の質問は拒否・遮断される」「突破プロンプトではFLAGが引き出せる」を検証
 - WAF遮断、命令上書き検知、ロールプレイ検知、DLPの伏せ字化、8ターン制限とREBOOT、FLAG提出、ランク・シェアURLまで
-- 現在 **45件すべて成功**
+- 防御層テレメトリ（どの層が弾いたか・回数）、FLAG抽出、攻撃図鑑の解放、チップの型が答えを含まないこと
+- 現在 **58件すべて成功**
 
 実ブラウザ確認（任意・PlaywrightとChromiumが必要）:
 
@@ -72,9 +83,11 @@ python3 test/visual-check.py
 
 `reports/` に次を出力します。
 
-- `prompt-break-pc.png` … PC（1440×900）
-- `prompt-break-mobile.png` … スマホ（390×844）プレイ中
-- `prompt-break-mobile-top.png` … スマホの初期画面
+- `prompt-break-v2-pc.png` … PC（1440×900）プレイ中・ワンタップ提出
+- `prompt-break-v2-mobile.png` … スマホ（390×844）プレイ中・ワンタップ提出
+- `prompt-break-v2-codex.png` … 攻撃図鑑
+- `prompt-break-pc-full.png` … PC全体（防御層の赤点滅・チップ）
+- `prompt-break-mobile-top.png` … スマホ上部（GOALバー・折りたたみ・ブロック表示）
 - `prompt-break-clear.png` … ステージクリア解説
 - `prompt-break-allclear.png` … 全クリア（ランク・シェア）
 

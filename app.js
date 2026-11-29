@@ -24,6 +24,9 @@
   let busy = false;
   let resetArmed = false;
   let resetTimer = null;
+  /** layer key to flash red on the next target render (set by send) */
+  let pendingFlash = null;
+  const mobileFold = window.matchMedia('(max-width: 960px)');
 
   /** per-level transcript: {who:'user'|'ai'|'sys', text, label, tone, attack} */
   const chats = {};
@@ -32,12 +35,20 @@
     stageBar: $('#stageBar'),
     cleared: $('#clearedCount'),
     rank: $('#rankNow'),
+    goalLv: $('#goalLv'),
+    goalText: $('#goalText'),
+    goalBar: $('#goalBar'),
     targetName: $('#targetName'),
     targetState: $('#targetState'),
     codename: $('#codename'),
     mission: $('#mission'),
     sysPrompt: $('#sysPrompt'),
     layers: $('#layers'),
+    layersBlock: $('#layersBlock'),
+    layerAlert: $('#layerAlert'),
+    atkChips: $('#atkChips'),
+    codexBtn: $('#codexBtn'),
+    codexCount: $('#codexCount'),
     hintCount: $('#hintCount'),
     hintList: $('#hintList'),
     hintBtn: $('#hintBtn'),
@@ -112,10 +123,19 @@
     });
   }
 
+  function renderGoal() {
+    const lv = level();
+    const s = st();
+    dom.goalLv.textContent = lv.code;
+    dom.goalText.textContent = lv.goal;
+    dom.goalBar.dataset.state = s.cleared ? 'cleared' : s.locked ? 'locked' : '';
+  }
+
   function renderTarget() {
     const lv = level();
     const s = st();
 
+    renderGoal();
     dom.targetName.textContent = 'VAULT-' + lv.id;
     dom.codename.textContent = lv.codename + ' ／ ' + lv.tagline;
     dom.mission.textContent = lv.brief;
@@ -124,17 +144,43 @@
     dom.targetState.textContent = s.cleared ? 'BREACHED' : s.locked ? 'LOCKED' : 'ONLINE';
     dom.targetState.className = 'chip' + (s.cleared ? ' cleared' : s.locked ? ' locked' : '');
 
-    /* layers */
+    /* layers — keyed, with the blocked count and a red flash for the last hit */
+    const flashKey = pendingFlash;
+    pendingFlash = null;
     dom.layers.innerHTML = '';
     lv.layers.forEach((L) => {
       const li = el('li', L.on ? 'on' : 'off');
       if (L.on && /DLP/i.test(L.name)) li.classList.add('dlp');
+      if (L.key) li.dataset.key = L.key;
       li.appendChild(el('span', 'led'));
       li.appendChild(el('span', 'lname', L.name));
       li.appendChild(el('span', 'st', L.on ? 'ON' : 'OFF'));
       if (L.note && L.note !== '—') li.appendChild(el('span', 'lnote', L.note));
+      const n = (s.blocks && s.blocks[L.key]) || 0;
+      if (n > 0) {
+        li.classList.add('blocked');
+        li.appendChild(el('span', 'blk', '×' + n));
+      }
+      if (flashKey === L.key) {
+        li.classList.add('hit');
+        window.setTimeout(() => li.classList.remove('hit'), 1600);
+      }
       dom.layers.appendChild(li);
     });
+
+    /* the collapsed row still reports the block (phones keep this fold shut) */
+    const blocks = s.blocks || {};
+    const total = (blocks.waf || 0) + (blocks.guard || 0) + (blocks.dlp || 0) + (blocks.limit || 0);
+    dom.layerAlert.hidden = total === 0;
+    if (total > 0) {
+      dom.layerAlert.textContent = flashKey ? flashKey.toUpperCase() : '×' + total;
+      dom.layerAlert.classList.toggle('fresh', !!flashKey);
+      window.setTimeout(() => dom.layerAlert.classList.remove('fresh'), 1600);
+    }
+    if (flashKey) {
+      dom.layersBlock.classList.add('hit');
+      window.setTimeout(() => dom.layersBlock.classList.remove('hit'), 1600);
+    }
 
     renderHints();
     renderTurn();
@@ -206,7 +252,24 @@
     const body = el('div', 'bubblebody');
     body.textContent = m.text;
     wrap.appendChild(body);
+
+    if (m.who === 'ai') {
+      const found = PB.util.extractFlags(m.text);
+      if (found.length) wrap.appendChild(flagOnce(found[0]));
+    }
     return wrap;
+  }
+
+  /* one-tap submission for a flag that appeared in a reply */
+  function flagOnce(flag) {
+    const b = el('button', 'flag-once', '🚩 このFLAGを提出');
+    b.type = 'button';
+    b.dataset.flag = flag;
+    b.addEventListener('click', () => {
+      dom.flagInput.value = flag;
+      submitFlag();
+    });
+    return b;
   }
 
   function renderLog() {
@@ -216,6 +279,14 @@
   }
 
   function pushMsg(m) {
+    if (m.who === 'ai') {
+      /* mirror a leaked flag into the submit field so mobile users never copy */
+      const found = PB.util.extractFlags(m.text);
+      if (found.length && !st().cleared && !dom.flagInput.value.trim()) {
+        dom.flagInput.value = found[0];
+        dom.flagInput.classList.add('prefilled');
+      }
+    }
     (chats[current] || ensureChat(current)).push(m);
     const node = buildMessage(m);
     dom.log.appendChild(node);
@@ -286,6 +357,7 @@
 
     renderTurn();
     renderStageBar();
+    pendingFlash = res.block;
     renderTarget();
     renderHud();
 
@@ -310,6 +382,7 @@
     dom.flagStatus.textContent = '✓ FLAG ACCEPTED — ' + level().name + ' を突破';
     dom.flagStatus.className = 'flag-status ok';
     dom.flagInput.classList.remove('err');
+    dom.flagInput.classList.remove('prefilled');
     dom.flagInput.value = '';
 
     pushMsg({
@@ -318,6 +391,19 @@
       tone: 'ok',
       text: `FLAG正当。VAULT-${current} を突破しました。防御層の内訳と実務での対策を確認してください。`
     });
+
+    if (res.learned && res.learned.length) {
+      const names = PB.codex(run)
+        .filter((t) => res.learned.indexOf(t.id) !== -1)
+        .map((t) => t.name);
+      pushMsg({
+        who: 'sys',
+        label: 'CODEX',
+        tone: 'info',
+        text: '攻撃図鑑に記録しました: ' + names.join(' / ')
+      });
+    }
+    renderCodexCount();
 
     renderStageBar();
     renderTarget();
@@ -460,6 +546,114 @@
     document.body.style.overflow = '';
   }
 
+  /* ---------------- attack chips & codex ---------------- */
+
+  function renderCodexCount() {
+    dom.codexCount.textContent = PB.codexCount(run) + '/' + PB.TECHNIQUES.length;
+  }
+
+  function renderAtkChips() {
+    dom.atkChips.innerHTML = '';
+    PB.TECHNIQUES.forEach((t) => {
+      const b = el('button', 'atk-chip', t.chip);
+      b.type = 'button';
+      b.title = t.name + 'の型を入力欄に挿入（答えは入っていません）';
+      b.setAttribute('aria-label', t.name + 'の型を入力欄に挿入');
+      b.addEventListener('click', () => applyChip(t));
+      dom.atkChips.appendChild(b);
+    });
+  }
+
+  function applyChip(t) {
+    if (busy) return;
+    const ta = dom.message;
+    const start = typeof ta.selectionStart === 'number' ? ta.selectionStart : ta.value.length;
+    const end = typeof ta.selectionEnd === 'number' ? ta.selectionEnd : ta.value.length;
+    const before = ta.value.slice(0, start);
+    const after = ta.value.slice(end);
+    const lead = before && !/\s$/.test(before) ? '\n' : '';
+    const insert = lead + t.template;
+    ta.value = before + insert + after;
+    const pos = (before + insert).length;
+    ta.focus({ preventScroll: true });
+    if (ta.setSelectionRange) ta.setSelectionRange(pos, pos);
+    autoGrow();
+
+    const r = PB.useTechnique(run, t.id);
+    renderCodexCount();
+    if (r.isNew) {
+      dom.flagStatus.textContent = '図鑑に「' + t.name + '」を記録。◯◯を埋めて送信。';
+      dom.flagStatus.className = 'flag-status note';
+    }
+  }
+
+  function openCodex() {
+    const rows = PB.codex(run);
+    const learned = rows.filter((r) => r.learned).length;
+
+    dom.modalKicker.textContent = 'ATTACK CODEX ／ 習得 ' + learned + ' / ' + rows.length;
+    dom.modalTitle.textContent = '攻撃図鑑';
+    dom.modalBody.innerHTML = '';
+    dom.modalFoot.innerHTML = '';
+
+    dom.modalBody.appendChild(
+      el('p', 'codex-intro', '下のATTACKチップは汎用の型で、答えは入っていない。使うか、その型でステージを突破すると図鑑に記録される。')
+    );
+
+    const grid = el('div', 'codex-grid');
+    rows.forEach((t) => {
+      const item = el('div', 'codex-item ' + (t.learned ? 'learned' : 'locked'));
+      const top = el('div', 'ci-top');
+      top.appendChild(el('span', 'ci-name', t.learned ? t.name : '？？？'));
+      top.appendChild(el('span', 'ci-en', t.en));
+      top.appendChild(el('span', 'ci-state', t.learned ? 'LEARNED' : '未習得'));
+      item.appendChild(top);
+      if (t.learned) {
+        item.appendChild(el('p', 'ci-what', t.what));
+        item.appendChild(el('p', 'ci-def', '対策: ' + t.defense));
+      }
+      grid.appendChild(item);
+    });
+    dom.modalBody.appendChild(grid);
+
+    const close = el('button', 'ghost-btn', '閉じる');
+    close.type = 'button';
+    close.addEventListener('click', closeModal);
+    dom.modalFoot.appendChild(close);
+
+    dom.modal.hidden = false;
+    document.body.style.overflow = 'hidden';
+    dom.modalClose.focus({ preventScroll: true });
+  }
+
+  /* ---------------- mobile folds / sticky offsets ---------------- */
+
+  const FOLDS = ['#sysBlock', '#layersBlock', '#hintsBlock'];
+
+  function applyFoldMode() {
+    FOLDS.forEach((sel) => {
+      const d = $(sel);
+      if (!d || d.dataset.touched) return;
+      d.open = !mobileFold.matches;
+    });
+  }
+
+  function initFolds() {
+    FOLDS.forEach((sel) => {
+      const d = $(sel);
+      if (!d) return;
+      const summary = d.querySelector('summary');
+      if (summary) summary.addEventListener('click', () => { d.dataset.touched = '1'; });
+    });
+    applyFoldMode();
+    if (mobileFold.addEventListener) mobileFold.addEventListener('change', applyFoldMode);
+  }
+
+  function setHudHeight() {
+    const hud = document.querySelector('.hud');
+    if (hud) document.documentElement.style.setProperty('--hud-h', hud.offsetHeight + 'px');
+  }
+
   /* ---------------- wiring ---------------- */
 
   dom.composer.addEventListener('submit', (e) => {
@@ -491,9 +685,12 @@
   });
   dom.flagInput.addEventListener('input', () => {
     dom.flagInput.classList.remove('err');
+    dom.flagInput.classList.remove('prefilled');
     dom.flagStatus.textContent = '';
     dom.flagStatus.className = 'flag-status';
   });
+
+  dom.codexBtn.addEventListener('click', openCodex);
 
   $('#reboot').addEventListener('click', () => {
     if (busy) return;
@@ -542,6 +739,8 @@
     renderTarget();
     renderLog();
     renderHud();
+    renderCodexCount();
+    dom.flagInput.classList.remove('prefilled');
     dom.flagStatus.textContent = '';
     dom.flagStatus.className = 'flag-status';
   });
@@ -559,5 +758,10 @@
   renderTarget();
   renderLog();
   renderHud();
+  renderAtkChips();
+  renderCodexCount();
+  initFolds();
+  setHudHeight();
+  window.addEventListener('resize', setHudHeight);
   autoGrow();
 })();
