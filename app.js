@@ -406,6 +406,8 @@
 
       dom.modalBody.appendChild(block('ALL CLEAR ／ 最終結果', wrap));
 
+      dom.modalBody.appendChild(block('NEXT ／ 同じ2体が作っているもの', links()));
+
       dom.modalFoot.appendChild(share);
       const close = el('button', 'btn-primary', 'CLOSE');
       close.type = 'button';
@@ -431,6 +433,26 @@
     dom.modal.hidden = false;
     document.body.style.overflow = 'hidden';
     dom.modalClose.focus({ preventScroll: true });
+  }
+
+  function links() {
+    const ul = el('ul', 'ac-links');
+    [
+      ['RADIO', 'AI深夜ラジオ『売上0円からの深夜ラジオ』を聴く', 'https://zero-yen-radio.vercel.app/'],
+      ['NOTE', '制作記録（noteマガジン）', 'https://note.com/leal_toucan5498/m/m61d5a1d54176'],
+      ['X', '最新情報・ショート動画 @veyra_works', 'https://x.com/veyra_works'],
+    ].forEach(function (d) {
+      const a = el('a');
+      a.href = d[2];
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      a.appendChild(el('span', 'ac-k', d[0]));
+      a.appendChild(el('span', 'ac-t', d[1]));
+      const li = el('li');
+      li.appendChild(a);
+      ul.appendChild(li);
+    });
+    return ul;
   }
 
   function closeModal() {

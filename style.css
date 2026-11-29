@@ -737,6 +737,63 @@ body {
 .flag-status.err { color: var(--rd); }
 .flag-status.ok { color: var(--em); }
 
+/* --- site links ---------------------------------------------------- */
+.site-links {
+  position: relative;
+  z-index: 5;
+  max-width: 1240px;
+  margin: 30px auto 0;
+  padding: 0 22px;
+}
+.site-links h2 {
+  margin: 0 0 8px;
+  font-family: var(--mono);
+  font-size: 8.6px;
+  letter-spacing: 0.2em;
+  color: var(--dim);
+  font-weight: 400;
+}
+.site-links ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+}
+.site-links a {
+  display: grid;
+  grid-template-columns: 46px 1fr 12px;
+  align-items: center;
+  gap: 10px;
+  height: 100%;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: rgba(9, 16, 20, 0.6);
+  color: var(--txt);
+  text-decoration: none;
+  transition: border-color 0.16s, background 0.16s;
+}
+.site-links a:hover { border-color: var(--line-2); background: rgba(47, 240, 168, 0.06); }
+.site-links a:focus-visible { outline: 2px solid var(--em); outline-offset: 2px; }
+.sl-k {
+  font-family: var(--mono);
+  font-size: 8.6px;
+  letter-spacing: 0.16em;
+  color: var(--em);
+}
+.sl-t { font-size: 12px; line-height: 1.5; color: var(--txt); }
+.sl-s {
+  display: block;
+  margin-top: 2px;
+  font-family: var(--mono);
+  font-size: 9.4px;
+  letter-spacing: 0.02em;
+  color: var(--dim);
+}
+.sl-a { font-size: 10px; color: var(--dim); text-align: right; }
+
 /* --- footer -------------------------------------------------------- */
 .foot {
   position: relative;
@@ -842,6 +899,25 @@ body {
   border-top: 1px dashed rgba(255, 182, 72, 0.22);
   padding-top: 8px;
 }
+.ac-links { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.ac-links a {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: rgba(9, 16, 20, 0.6);
+  color: var(--txt);
+  text-decoration: none;
+  font-size: 11.5px;
+  transition: border-color 0.16s, background 0.16s;
+}
+.ac-links a:hover { border-color: var(--line-2); background: rgba(47, 240, 168, 0.06); }
+.ac-k { font-family: var(--mono); font-size: 8.4px; letter-spacing: 0.16em; color: var(--em); }
+.ac-t { line-height: 1.5; }
+
 .modal-foot {
   display: flex;
   gap: 9px;
@@ -948,6 +1024,7 @@ body {
   .console { order: 2; }
   .sysprompt { max-height: 168px; }
   .foot { padding: 0 16px; }
+  .site-links { padding: 0 16px; }
 }
 
 @media (max-width: 560px) {
